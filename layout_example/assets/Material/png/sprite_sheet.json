@@ -1,0 +1,177 @@
+{
+  "sprites": [
+    {
+      "fileName": "arrow_back_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "fileName": "arrow_downward_24dp_5f6368_fill0_wght400_grad0_opsz24 (1).png",
+      "width": 96,
+      "height": 96,
+      "x": 96,
+      "y": 0
+    },
+    {
+      "fileName": "arrow_drop_down_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 192,
+      "y": 0
+    },
+    {
+      "fileName": "arrow_drop_up_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 288,
+      "y": 0
+    },
+    {
+      "fileName": "arrow_forward_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 384,
+      "y": 0
+    },
+    {
+      "fileName": "arrow_left_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 0,
+      "y": 96
+    },
+    {
+      "fileName": "arrow_right_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 96,
+      "y": 96
+    },
+    {
+      "fileName": "arrow_upward_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 192,
+      "y": 96
+    },
+    {
+      "fileName": "check_box_24dp_5f6368_fill0_wght400_grad0_opsz24 (1).png",
+      "width": 96,
+      "height": 96,
+      "x": 288,
+      "y": 96
+    },
+    {
+      "fileName": "check_box_outline_blank_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 384,
+      "y": 96
+    },
+    {
+      "fileName": "chevron_left_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 0,
+      "y": 192
+    },
+    {
+      "fileName": "chevron_right_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 96,
+      "y": 192
+    },
+    {
+      "fileName": "expand_circle_down_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 192,
+      "y": 192
+    },
+    {
+      "fileName": "expand_circle_right_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 288,
+      "y": 192
+    },
+    {
+      "fileName": "expand_circle_up_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 384,
+      "y": 192
+    },
+    {
+      "fileName": "first_page_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 0,
+      "y": 288
+    },
+    {
+      "fileName": "indeterminate_check_box_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 96,
+      "y": 288
+    },
+    {
+      "fileName": "last_page_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 192,
+      "y": 288
+    },
+    {
+      "fileName": "radio_button_checked_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 288,
+      "y": 288
+    },
+    {
+      "fileName": "radio_button_unchecked_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 384,
+      "y": 288
+    },
+    {
+      "fileName": "stat_1_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 0,
+      "y": 384
+    },
+    {
+      "fileName": "stat_minus_1_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 96,
+      "y": 384
+    },
+    {
+      "fileName": "toggle_off_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 192,
+      "y": 384
+    },
+    {
+      "fileName": "toggle_on_24dp_5f6368_fill0_wght400_grad0_opsz24.png",
+      "width": 96,
+      "height": 96,
+      "x": 288,
+      "y": 384
+    }
+  ],
+  "packMode": "grid",
+  "padding": 0,
+  "backgroundColor": "rgba(0, 0, 0, 0)",
+  "spriteSheetWidth": 480,
+  "spriteSheetHeight": 480
+}

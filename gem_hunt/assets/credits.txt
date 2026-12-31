@@ -1,0 +1,6 @@
+knight.glb is from the KayKit Adventurers Character Pack, and floor.glb, wall.glb, barrier.glb,
+box_large.glb and barrel_large.glb are from KayKit Dungeon Remastered. Both are by Kay Lousberg
+(www.kaylousberg.com), who made them free for any use under the Creative Commons Zero license.
+
+knight.glb was made smaller for this example. It has one sword and one shield, 7 of its 76
+animations, and it stands instead of holding its arms out.

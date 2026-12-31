@@ -1,0 +1,15 @@
+newmtl Body
+Kd 0.90 0.90 0.92
+
+newmtl Nose
+Kd 0.85 0.10 0.10
+
+newmtl Fin
+Kd 0.85 0.10 0.10
+
+newmtl Engine
+Kd 0.30 0.30 0.35
+
+newmtl Fire
+Kd 1.00 0.60 0.10
+

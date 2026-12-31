@@ -1,0 +1,35 @@
+# Ignore everything
+/*
+
+build
+
+# But not these files...
+!.gitignore
+!CMakeLists.txt
+!run-cmake-linux.sh
+!.github
+
+# And these folders
+!layout_example
+!mesh_example
+!cellularAutomata2026
+
+
+
+!textured_mesh_example
+!webgpu_window_example
+!widgets_example
+!catch_the_fruit
+!coin_run
+!webgpu_mesh_example
+!solar_system
+!gem_hunt
+!maze
+!slingshot
+!bouncing_balls
+!glass_garden
+!planet_tour
+!night_street
+!metal_balls
+!forest
+!spreading_ink

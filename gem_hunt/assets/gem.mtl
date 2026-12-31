@@ -1,0 +1,5 @@
+newmtl side
+Kd 0.25 0.95 0.75
+
+newmtl top
+Kd 0.75 1 0.95

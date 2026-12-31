@@ -1,0 +1,153 @@
+# Builds every example on Windows, Linux and Mac, and runs each one for a few frames.
+name: Examples
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 9 * * 1" # Mondays, because changes to the library can break an example too
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  examples:
+    name: ${{ matrix.name }}
+    runs-on: ${{ startsWith(matrix.name, 'Windows') && 'windows-latest' || startsWith(matrix.name, 'macOS') && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      # GitHub charges for these minutes, so the other Windows compilers only run every week, and
+      # when someone starts the workflow by hand (Actions, Examples, Run workflow)
+      matrix:
+        name: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["Linux (GCC)", "Windows (MinGW)", "macOS (Apple Clang)", "Windows (MinGW 15.1)", "Windows (LLVM)", "Windows (MSVC)"]'
+          || '["Linux (GCC)", "Windows (MinGW)", "macOS (Apple Clang)"]') }}
+    env:
+      CC: ${{ contains(matrix.name, 'MSVC') && 'cl' || (contains(matrix.name, 'GCC') || contains(matrix.name, 'MinGW')) && 'gcc' || 'clang' }}
+      CXX: ${{ contains(matrix.name, 'MSVC') && 'cl' || (contains(matrix.name, 'GCC') || contains(matrix.name, 'MinGW')) && 'g++' || 'clang++' }}
+
+    steps:
+      # A change that needs both repositories uses the same branch name in both
+      - name: Choose the branch of mssm_code
+        id: library
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if ! git ls-remote --exit-code https://github.com/mssmcs/mssm_code "refs/heads/$BRANCH"; then
+            BRANCH=main
+          fi
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      # The examples go in a folder inside mssm_code, like on everyone's computer
+      - uses: actions/checkout@v7
+        with:
+          repository: mssmcs/mssm_code
+          ref: ${{ steps.library.outputs.branch }}
+      - uses: actions/checkout@v7
+        with:
+          path: examples
+
+      # GitHub's Windows and Linux machines have no GPU, so Mesa draws in software. Debug
+      # builds of the Vulkan examples also need the validation layers.
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libssl-dev libwayland-dev libwayland-bin \
+            wayland-protocols libxkbcommon-dev xorg-dev extra-cmake-modules libglu1-mesa-dev \
+            glslang-tools mesa-vulkan-drivers vulkan-validationlayers libgl1-mesa-dri xvfb
+
+      - name: Install Mac packages
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install the Vulkan SDK and Mesa on Windows
+        if: runner.os == 'Windows'
+        env:
+          SDK: 1.4.363.0
+          MESA: 26.2.4
+          MESA_SHA256: 351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o sdk.exe "https://sdk.lunarg.com/sdk/download/$SDK/windows/vulkansdk-windows-X64-$SDK.exe"
+          ./sdk.exe --root 'C:\VulkanSDK' --accept-licenses --default-answer --confirm-command install
+          echo 'C:\VulkanSDK\Bin' >> "$GITHUB_PATH"
+
+          curl -fsSL --retry 3 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA/mesa3d-$MESA-release-msvc.7z"
+          echo "$MESA_SHA256  mesa.7z" | sha256sum --check
+          7z x mesa.7z -omesa > /dev/null
+          ls /c/VulkanSDK/Bin mesa/x64 /c/Windows/System32/vulkan* || true
+
+          # The Vulkan loader ignores VK_DRIVER_FILES for administrators, so use the registry
+          export MSYS2_ARG_CONV_EXCL='*'
+          reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$PWD/mesa/x64/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
+
+      # The same versions as in mssm_code's tests.yml
+      - name: Install MinGW 15.1 or LLVM on Windows
+        if: matrix.name == 'Windows (MinGW 15.1)' || matrix.name == 'Windows (LLVM)'
+        run: |
+          if [ "$CC" = gcc ]; then
+            url=https://github.com/niXman/mingw-builds-binaries/releases/download/15.1.0-rt_v12-rev0/x86_64-15.1.0-release-posix-seh-msvcrt-rt_v12-rev0.7z
+            sha256=ba447149a73cab43fdaf3352d1164f2bd5e96bc01ae6564fbaebd62f1b8eb435
+          else
+            url=https://github.com/mstorsjo/llvm-mingw/releases/download/20260602/llvm-mingw-20260602-ucrt-x86_64.zip
+            sha256=3de3eda9377bbaf35f8c9001f190380f63b8ee981fa55d3ae9d7cce7c6ad7c70
+          fi
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o toolchain.archive "$url"
+          echo "$sha256  toolchain.archive" | sha256sum --check
+          7z x toolchain.archive -otoolchain > /dev/null
+          cygpath -w "$PWD"/toolchain/*/bin >> "$GITHUB_PATH"
+
+      # MSVC only works with the environment variables that this script sets
+      - name: Set up MSVC
+        if: matrix.name == 'Windows (MSVC)'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VS=%%i
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          for %%v in (PATH INCLUDE LIB LIBPATH) do call echo %%v=%%%%v%%>> "%GITHUB_ENV%"
+
+      # See the notes in mssm_code's tests.yml about CMAKE_POLICY_VERSION_MINIMUM
+      - name: Configure
+        run: >
+          cmake -S examples -B examples/build/ci -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          -DMSSM_TEST_RUN_APPS=ON
+          -DMSSM_BUILD_TESTS=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          -DCMAKE_C_COMPILER=$CC
+          -DCMAKE_CXX_COMPILER=$CXX
+
+      - name: Build
+        run: cmake --build examples/build/ci --target all -- -k 0 # report every error, not just the first
+
+      - name: Test, and run each example
+        run: |
+          run=()
+          skip=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            run=(xvfb-run -a)
+          elif [ "$RUNNER_OS" = macOS ]; then
+            # GitHub's Macs have no OpenGL that GLFW accepts, so NanoVG can't start there.
+            # Those examples are only built. The Vulkan ones don't support Macs.
+            skip=(-LE nanovg)
+          else
+            # Windows only finds Mesa's OpenGL if it is next to the program
+            export GALLIUM_DRIVER=llvmpipe
+            for exe in examples/build/ci/*/*.exe; do
+              cp "$RUNNER_TEMP"/mesa/x64/{opengl32,libgallium_wgl}.dll "$(dirname "$exe")"
+            done
+          fi
+          ${run[@]+"${run[@]}"} ctest --test-dir examples/build/ci --output-on-failure --no-tests=error ${skip[@]+"${skip[@]}"}
