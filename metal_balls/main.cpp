@@ -1,4 +1,4 @@
-// Balls of metal and paint under an evening sky, from polished on the left to dull on the right.
+// Balls of metal and paint under a sunny sky, from polished on the left to dull on the right.
 //
 // The sky is one picture of everything around the scene. It's twice as wide as it is high, like a
 // map of the world. Everything with a roughness or metal reflects it. Free pictures like this are
@@ -32,7 +32,8 @@ int main()
 {
     try {
         Graphics3d g("Metal Balls", 1200, 800);
-        Image      sky(g, "sky.jpg");
+        Image      sky(g, "aarfontein_broken_dam_2k.hdr");
+        g.setExposure(1);
 
         // From the back to the front: silver, gold, copper and blue paint
         const vector<Kind> kinds{{{245, 243, 238}, 1}, {{255, 205, 100}, 1}, {{245, 165, 135}, 1}, {{25, 70, 190}, 0}};
@@ -87,9 +88,9 @@ int main()
                 g.clearSky();
             }
 
-            // The light comes from where the sun is in the picture. At the start, that's behind the camera.
-            double sunAngle = skyTurn + 0.86;
-            g.setLightParams({-95 * sin(sunAngle), 30, -95 * cos(sunAngle)}, Color{255, 240, 215});
+            // The light comes from where the sun is in the picture, 59 degrees high.
+            double sunAngle = skyTurn - 0.63;
+            g.setLightParams({-95 * sin(sunAngle), 156, -95 * cos(sunAngle)}, Color{255, 240, 215});
 
             camera.update(g);
             g.setCameraParams(camera);
