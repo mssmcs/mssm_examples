@@ -1,6 +1,6 @@
 // Walk through a forest. Click to look around with the mouse, walk with the arrow keys or WASD, hold
-// shift to run, and jump with space. Hold R to rise above the trees. A game controller works too,
-// with both sticks, A to jump and Y to rise.
+// shift to run, and jump with space. Hold R to rise above the trees, and T for a storm. A game
+// controller works too, with both sticks, A to jump, Y to rise and X for a storm.
 //
 // This shows how to make a place outside look real, and still fast:
 //
@@ -9,12 +9,13 @@
 //   away with fewer leaves.
 // - The ground blends pictures of grass, dirt and rock.
 // - Haze makes far hills fade into the sky.
+// - The wind bends the trees and the grass, and each kind of plant has its own sway.
 // - There would be too much grass for the whole forest, so it only grows around the player.
 //
 // The trunks and the hills are Walls, which stop the player and the sheep. The sheep move, so each
 // of them is an Object3d.
 //
-// The cut-out leaves, the haze and the blended ground need WebGPU. F10 opens the graphics settings,
+// The cut-out leaves, the haze, the blended ground and the wind need WebGPU or Vulkan. F10 opens the graphics settings,
 // where the player can turn off what makes a computer slow.
 
 #include "game3d.h"
@@ -47,6 +48,8 @@ constexpr double Steep = 0.6;       // in radians, about 35 degrees. Steeper gro
 constexpr double Gravity = 25;
 constexpr double EyeHeight = 1.7;
 constexpr double BirdHeight = 40;
+constexpr double Breeze = 4;        // how fast the wind is, in meters per second
+constexpr double Storm = 16;
 
 // 0 below from, 1 above to, and a smooth curve between them
 double rise(double from, double to, double value)
@@ -177,6 +180,7 @@ public:
     void draw(Graphics3d& g)
     {
         for (auto& [place, tufts] : tiles) {
+            tufts.sway = 5; // grass bends much more easily than a tree
             tufts.draw(g);
         }
     }
@@ -279,6 +283,12 @@ int main()
         ModelCopies stones = scatter(g, Model::fromTriangles(g, stone(), Image(g, "rock.jpg")), 3000);
         Grass       grass(g);
 
+        // How easily the wind bends them. Stones have no sway, so they stay as they are.
+        for (ModelCopies* trees : {&oaks, &ashes, &pines}) {
+            trees->sway = 1;
+        }
+        bushes.sway = 1.5;
+
         // What stops the player and the sheep: the ground, and the trunks but not the crowns. In the
         // braces are the center of a trunk, seen from the middle of the tree, and its size.
         Walls walls;
@@ -307,6 +317,7 @@ int main()
         double            speedUp = 0;
         bool              standing = false;
         double            height = EyeHeight; // of the camera above the feet
+        double            wind = Breeze;
         FirstPersonCamera camera;
         SettingsPanel     settings(g); // F10 opens it
 
@@ -350,6 +361,11 @@ int main()
             bool wantsToRise = g.isKeyPressed('R') || g.gamepad().isPressed(PadButton::Y);
             height += ((wantsToRise ? BirdHeight : EyeHeight) - height) * min(2 * seconds, 1.0);
 
+            // A storm also takes a moment to come and go
+            bool wantsStorm = g.isKeyPressed('T') || g.gamepad().isPressed(PadButton::X);
+            wind += ((wantsStorm ? Storm : Breeze) - wind) * min(seconds, 1.0);
+            g.setWind(Vec3d{0.9, 0, 0.4} * wind);
+
             camera.lookFrom(player.center + Vec3d{0, height - player.size.y / 2, 0});
             camera.near = 0.1;
             camera.far = 1500;
@@ -365,7 +381,7 @@ int main()
                 sheep.draw(g);
             }
 
-            g.text({20, 40}, 24, format("{} trees. Arrow keys: walk. Shift: run. Space: jump. R: rise above the trees. F10: settings.", NumTrees));
+            g.text({20, 40}, 24, format("{} trees. Arrow keys: walk. Shift: run. Space: jump. R: rise above the trees. T: storm. F10: settings.", NumTrees));
             if (!g.isMouseCaptured()) {
                 g.text({g.width() / 2.0, 200}, 30, "Click to look around with the mouse", WHITE, HAlign::center);
             }
