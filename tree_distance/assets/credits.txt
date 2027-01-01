@@ -1,0 +1,5 @@
+The shapes of the trees in oak.glb, ash.glb and pine.glb were made with EZ-Tree
+by Daniel Greenheck (github.com/dgreenheck/ez-tree), a program with the MIT license. They were
+changed a little for this example.
+
+The pictures of the leaves, bark and grass were drawn by a program for this example.
