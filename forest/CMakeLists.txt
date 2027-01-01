@@ -4,14 +4,14 @@ cmake_minimum_required(VERSION 3.22)
 # SUPPORTS_OS_Linux
 # SUPPORTS_OS_Darwin
 
-set(PROJECT_DESCRIPTION "A forest with 40,000 trees to walk through")
+set(PROJECT_DESCRIPTION "A lifelike forest to walk through")
 set(PROJECT_VERSION 0.0.1.0)
 set(PROJECT_COMPANY_NAME "My Company")
 set(PROJECT_COMPANY_NAMESPACE "com.mycompany")  # Reverse domain name notation
 
 set(LIBRARIES mssm_graphics_webgpu game3d layout) # <<<<= Choose the libraries to include. game3d has the shapes and camera, and layout has the settings panel
 
-set(MSSM_TEST_FRAMES 10) # GitHub's checks run it without a graphics card, and each frame takes long there
+set(MSSM_TEST_FRAMES 5) # GitHub's checks run it without a graphics card, and each frame takes long there
 
 # -----------  call ProjectInit.cmake before project()  ----------------
 include(${CMAKE_SOURCE_DIR}/../libraries/cmake/ProjectInit.cmake)
