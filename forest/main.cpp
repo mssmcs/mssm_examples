@@ -1,18 +1,25 @@
-// Walk through a forest with 40,000 trees. Click to look around with the mouse, walk with the arrow
-// keys or WASD, hold shift to run, and jump with space. Hold R to rise above the trees. A game
-// controller works too, with both sticks, A to jump and Y to rise.
+// Walk through a forest. Click to look around with the mouse, walk with the arrow keys or WASD, hold
+// shift to run, and jump with space. Hold R to rise above the trees. A game controller works too,
+// with both sticks, A to jump and Y to rise.
 //
-// This shows how to draw a lot of things that don't move. Each kind of tree, bush and stone is a
-// ModelCopies, which draws all of its copies with one call. An Object3d for each would work too, but
-// it takes much longer. The sheep do move, so each of them is an Object3d.
+// This shows how to make a place outside look real, and still fast:
 //
-// The trunks and the hills are Walls, which stop the player and the sheep.
+// - The trees are model files, and their leaves are cut out of a picture. Each kind of tree is a
+//   ModelCopies, which draws all of its copies with one call. The library draws those that are far
+//   away with fewer leaves.
+// - The ground blends pictures of grass, dirt and rock.
+// - Haze makes far hills fade into the sky.
+// - There would be too much grass for the whole forest, so it only grows around the player.
 //
-// F10 opens the graphics settings, where the player can turn off what makes a computer slow.
+// The trunks and the hills are Walls, which stop the player and the sheep. The sheep move, so each
+// of them is an Object3d.
+//
+// The cut-out leaves, the haze and the blended ground need WebGPU. F10 opens the graphics settings,
+// where the player can turn off what makes a computer slow.
 
 #include "game3d.h"
 #include "graphics3d.h"
-#include "modelshapes.h" // the triangles of cones, spheres and cylinders, to put them together
+#include "modelshapes.h" // the triangles of spheres and cylinders, to put them together
 #include "settingspanel.h"
 
 #include <algorithm>
@@ -21,40 +28,60 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <numbers>
+#include <random>
+#include <utility>
 #include <vector>
 
 using namespace std;
 using namespace mssm;
 
 constexpr double ForestSize = 1000; // from one side to the other
-constexpr int    NumTrees = 40000;
+constexpr int    NumTrees = 6000;
 constexpr int    NumSheep = 150;
-constexpr int    RoundSides = 16; // of round shapes. They usually have 64, which takes much longer to draw for so many trees.
+constexpr int    RoundSides = 16;   // of round shapes. They usually have 64, which takes longer to draw.
+constexpr double GrassTile = 20;    // grass grows in squares of this size
+constexpr double GrassDistance = 60; // from the player
+constexpr double Steep = 0.6;       // in radians, about 35 degrees. Steeper ground is rock.
 constexpr double Gravity = 25;
 constexpr double EyeHeight = 1.7;
 constexpr double BirdHeight = 40;
 
+// 0 below from, 1 above to, and a smooth curve between them
+double rise(double from, double to, double value)
+{
+    double part = clamp((value - from) / (to - from), 0.0, 1.0);
+    return part * part * (3 - 2 * part);
+}
+
 // How high the ground is at a place. Waves of different lengths look like hills.
 double groundHeight(double x, double z)
 {
-    return 6 * sin(x / 45) * cos(z / 60) + 2.5 * sin(x / 21 + z / 33);
+    double hills = 9 * sin(x / 60) * cos(z / 75) + 3 * sin(x / 23 + z / 35);
+    double mountains = 60 * rise(120, 420, hypot(x, z)) * pow(0.5 + 0.5 * sin(x / 130 + 1) * cos(z / 110), 2);
+    double cliffs = 11 * rise(0.5, 0.72, sin(x / 47) * sin(-z / 38)); // flat at the bottom and the top, and steep between
+    return hills + mountains + cliffs;
 }
 
-// Model::landscape makes hills in one line. This does it in two steps, because some places are
-// greener than others.
-Triangles hills()
+// In radians, and 0 is flat
+double steepness(double x, double z)
 {
-    Triangles ground = landscapeTriangles(ForestSize, ForestSize, groundHeight, WHITE);
-    for (Vertex3dUV& vertex : ground.vertices) {
-        int dry = static_cast<int>(25 * sin(vertex.pos.x / 13) * sin(vertex.pos.z / 17));
-        vertex.color = Color(95 + dry, 120, 60).toRealVec4<Vec4f>();
-    }
-    return ground;
+    double slopeX = groundHeight(x + 0.5, z) - groundHeight(x - 0.5, z);
+    double slopeZ = groundHeight(x, z + 0.5) - groundHeight(x, z - 0.5);
+    return atan(hypot(slopeX, slopeZ));
 }
 
-// Adds a part to a shape, with its center there. When a whole tree is a single model, each tree
-// is only one copy to draw.
+// Two paths that wind through the forest and cross where the player starts. 1 is only dirt, and 0 or
+// less is none.
+double howMuchDirt(double x, double z)
+{
+    double toFirst = abs(x - 15 * sin(z / 40));
+    double toSecond = abs(z - 20 * sin(x / 55));
+    return 2 - min(toFirst, toSecond) / 1.5;
+}
+
+// Adds a part to a shape, with its center there
 void addPart(Triangles& shape, const Triangles& part, Vec3d center)
 {
     auto numBefore = static_cast<uint32_t>(shape.vertices.size());
@@ -67,24 +94,93 @@ void addPart(Triangles& shape, const Triangles& part, Vec3d center)
     }
 }
 
-Triangles pineTree()
+// A bit of grass is three flat pieces that cross each other, with a picture of blades on each. Their
+// normals point up, like the ground's, so they get the same light.
+Triangles tuft()
 {
-    Triangles tree;
-    addPart(tree, cylinderTriangles(0.2, 3, Color{95, 70, 50}, RoundSides), {0, 1, 0}); // the middle of the trunk is 1 up, so some of it is in the ground
-    addPart(tree, coneTriangles(1.9, 3.2, Color{45, 90, 55}, RoundSides), {0, 3.2, 0});
-    addPart(tree, coneTriangles(1.5, 2.8, Color{50, 100, 60}, RoundSides), {0, 4.9, 0});
-    addPart(tree, coneTriangles(1, 2.4, Color{55, 110, 65}, RoundSides), {0, 6.6, 0});
-    return tree;
+    Triangles shape;
+    Vec3d     up{0, 0.6, 0};
+    for (double angle : {0.0, numbers::pi / 3, 2 * numbers::pi / 3}) {
+        Vec3d side{0.5 * cos(angle), 0, 0.5 * sin(angle)};
+        auto  first = static_cast<uint32_t>(shape.vertices.size());
+        shape.vertices.push_back({-side, {0, 1, 0}, WHITE, Vec2f{0.0f, 1.0f}}); // the last one is the place in the picture
+        shape.vertices.push_back({side, {0, 1, 0}, WHITE, Vec2f{1.0f, 1.0f}});
+        shape.vertices.push_back({side + up, {0, 1, 0}, WHITE, Vec2f{1.0f, 0.0f}});
+        shape.vertices.push_back({-side + up, {0, 1, 0}, WHITE, Vec2f{0.0f, 0.0f}});
+        for (uint32_t corner : {0u, 1u, 2u, 0u, 2u, 3u}) {
+            shape.indices.push_back(first + corner);
+        }
+    }
+    return shape;
 }
 
-Triangles leafyTree()
+// A ball with dents
+Triangles stone()
 {
-    Triangles tree;
-    addPart(tree, cylinderTriangles(0.25, 4, Color{110, 85, 60}, RoundSides), {0, 1.5, 0});
-    addPart(tree, sphereTriangles(1.9, Color{85, 130, 50}, RoundSides), {0, 4.4, 0});
-    addPart(tree, sphereTriangles(1.3, Color{100, 145, 60}, RoundSides), {0, 6, 0});
-    return tree;
+    Triangles shape = sphereTriangles(0.4, WHITE, RoundSides);
+    for (Vertex3dUV& vertex : shape.vertices) {
+        Vec3f p = vertex.pos;
+        float size = 1 + 0.25f * sin(9 * p.x + 2) * sin(8 * p.z + 1) + 0.15f * sin(13 * p.y);
+        vertex.pos = Vec3f{1.3f * size * p.x, 0.8f * size * p.y, size * p.z};
+    }
+    return shape;
 }
+
+// Squares of grass around the player. When the player walks on, new ones are made in front, and
+// those that are too far away disappear. A place always gets the same grass.
+class Grass
+{
+    Model                            model;
+    map<pair<int, int>, ModelCopies> tiles;
+
+    static double distanceTo(pair<int, int> tile, Vec3d player)
+    {
+        return hypot((tile.first + 0.5) * GrassTile - player.x, (tile.second + 0.5) * GrassTile - player.z);
+    }
+
+    ModelCopies grow(pair<int, int> tile) const
+    {
+        mt19937 random(static_cast<unsigned>(tile.first * 1000 + tile.second));
+        auto    between = [&](double low, double high) { return uniform_real_distribution(low, high)(random); };
+
+        ModelCopies tufts(model);
+        for (int i = 0; i < 1000; i++) {
+            double x = (tile.first + between(0, 1)) * GrassTile;
+            double z = (tile.second + between(0, 1)) * GrassTile;
+            if (howMuchDirt(x, z) < 0.3 && steepness(x, z) < Steep - 0.1) {
+                int light = static_cast<int>(between(170, 255));
+                tufts.add({x, groundHeight(x, z) - 0.05, z}, Rotation::yawPitchRoll(between(0, numbers::pi), 0), between(0.4, 0.95), Color(light, light, light));
+            }
+        }
+        return tufts;
+    }
+
+public:
+    explicit Grass(Graphics3d& g)
+        : model{Model::fromTriangles(g, tuft(), Material{.picture = Image(g, "grass_blades.png"), .isCutOut = true})} {}
+
+    void update(Vec3d player)
+    {
+        erase_if(tiles, [&](const auto& tile) { return distanceTo(tile.first, player) > GrassDistance + GrassTile; });
+        int reach = static_cast<int>(GrassDistance / GrassTile) + 1;
+        int column = static_cast<int>(floor(player.x / GrassTile));
+        int row = static_cast<int>(floor(player.z / GrassTile));
+        for (int x = column - reach; x <= column + reach; x++) {
+            for (int z = row - reach; z <= row + reach; z++) {
+                if (!tiles.contains({x, z}) && distanceTo({x, z}, player) < GrassDistance) {
+                    tiles.emplace(pair{x, z}, grow({x, z}));
+                }
+            }
+        }
+    }
+
+    void draw(Graphics3d& g)
+    {
+        for (auto& [place, tufts] : tiles) {
+            tufts.draw(g);
+        }
+    }
+};
 
 // Its center is in the middle, so an Object3d knows how large it is. It looks toward negative z.
 Triangles sheepShape()
@@ -108,34 +204,26 @@ Triangles sheepShape()
 }
 
 // Things that look the same, all over the forest. Each has its own size and direction, and is a bit
-// lighter or darker than the others.
-ModelCopies scatter(Graphics3d& g, const Model& model, const vector<Vec3d>& places)
+// lighter or darker than the others. Nothing grows on the paths and on steep rock.
+ModelCopies scatter(Graphics3d& g, const Model& model, int howMany)
 {
     ModelCopies copies(model);
-    for (Vec3d place : places) {
+    while (static_cast<int>(copies.size()) < howMany) {
+        double x = g.randomDouble(-ForestSize / 2, ForestSize / 2);
+        double z = g.randomDouble(-ForestSize / 2, ForestSize / 2);
+        if (howMuchDirt(x, z) > -0.5 || steepness(x, z) > Steep - 0.1 || hypot(x, z) < 8) {
+            continue;
+        }
         int      light = g.randomInt(190, 255);
-        Object3d object(model, place);
+        Object3d object(model);
         object.turnLeft(g.randomDouble(0, 2 * numbers::pi));
         object.scale = g.randomDouble(0.7, 1.4);
+        object.pos = {x, groundHeight(x, z) + object.scale * (model.size().y / 2 - 0.15), z}; // a bit of it is in the ground
         object.tint = Color(light, light, light);
         object.roughness = 0.9; // not shiny
         copies.add(object);     // only its place and look stay in there, not the object
     }
     return copies;
-}
-
-// On the ground, which is in walls
-vector<Vec3d> randomPlaces(Graphics3d& g, const Walls& walls, int howMany)
-{
-    vector<Vec3d> places;
-    while (static_cast<int>(places.size()) < howMany) {
-        double x = g.randomDouble(-ForestSize / 2, ForestSize / 2);
-        double z = g.randomDouble(-ForestSize / 2, ForestSize / 2);
-        if (hypot(x, z) > 8) { // leave some space where the player starts
-            places.push_back({x, walls.groundBelow({x, 100, z}).value(), z});
-        }
-    }
-    return places;
 }
 
 // A color between two others. part is 0 for the first one, and 1 for the second one.
@@ -151,8 +239,8 @@ Image clearSky(Graphics3d& g)
     constexpr int height = 128;
     Image picture(g, 2 * height, height, WHITE, true); // true, because the pixels change
     for (int y = 0; y < height; y++) {
-        double up = 1 - 2.0 * y / height; // 1 is straight up, and 0 is the horizon
-        Color  color = up > 0 ? between(Color{195, 220, 235}, Color{70, 130, 200}, sqrt(up)) : Color{75, 105, 60}; // like the forest, for what is behind its edge
+        double up = max(1 - 2.0 * y / height, 0.0); // 1 is straight up, and 0 is the horizon and everything below it
+        Color  color = between(Color{195, 220, 235}, Color{70, 130, 200}, sqrt(up));
         for (int x = 0; x < 2 * height; x++) {
             picture.setPixel(x, y, color);
         }
@@ -172,30 +260,35 @@ int main()
         g.setShadowDistance(200);
         g.setExposure(1.3);
 
-        Object3d ground(Model::fromTriangles(g, hills()));
+        // At 170 m, half of what shows is haze. It's thinner higher up, so mountains stand out of it.
+        g.setHaze(170, 40);
+
+        // Each picture covers the ones before it. They are 3 m wide, and the ground has 500 squares
+        // from one side to the other.
+        Ground pictures(Image(g, "grass.jpg"));
+        pictures.addWhere(Image(g, "dirt.jpg"), howMuchDirt);
+        pictures.addOnSlopes(Image(g, "rock.jpg"), Steep);
+        Object3d ground(Model::landscape(g, ForestSize, ForestSize, groundHeight, pictures, 3, 500));
         ground.roughness = 1;
 
-        // What stops the player and the sheep. The first of them is the ground, because everything
-        // else is put on it.
+        // Everything is made once, before the loop. Only the grass changes when the player walks.
+        ModelCopies oaks = scatter(g, Model::load(g, "oak.glb"), NumTrees / 2);
+        ModelCopies ashes = scatter(g, Model::load(g, "ash.glb"), NumTrees / 4);
+        ModelCopies pines = scatter(g, Model::load(g, "pine.glb"), NumTrees / 4);
+        ModelCopies bushes = scatter(g, Model::load(g, "bush.glb"), 4000);
+        ModelCopies stones = scatter(g, Model::fromTriangles(g, stone(), Image(g, "rock.jpg")), 3000);
+        Grass       grass(g);
+
+        // What stops the player and the sheep: the ground, and the trunks but not the crowns. In the
+        // braces are the center of a trunk, seen from the middle of the tree, and its size.
         Walls walls;
         walls.addGround(ground);
-
-        // Everything is made once, before the loop
-        vector<Vec3d> pines = randomPlaces(g, walls, NumTrees * 2 / 3);
-        vector<Vec3d> leafyTrees = randomPlaces(g, walls, NumTrees - NumTrees * 2 / 3);
-        vector<ModelCopies> forest;
-        forest.push_back(scatter(g, Model::fromTriangles(g, pineTree()), pines));
-        forest.push_back(scatter(g, Model::fromTriangles(g, leafyTree()), leafyTrees));
-        forest.push_back(scatter(g, Model::fromTriangles(g, sphereTriangles(0.6, Color{75, 115, 50}, RoundSides)), randomPlaces(g, walls, 8000))); // bushes
-        forest.push_back(scatter(g, Model::fromTriangles(g, sphereTriangles(0.35, Color{130, 130, 125}, RoundSides)), randomPlaces(g, walls, 8000))); // stones
-
-        // The trunks, but not the crowns. In the braces are the center of a trunk in the model, and
-        // its size.
-        walls.add(forest[0], {{0, 1, 0}, {0.4, 3, 0.4}});
-        walls.add(forest[1], {{0, 1.5, 0}, {0.5, 4, 0.5}});
+        for (const ModelCopies* trees : {&oaks, &ashes, &pines}) {
+            walls.add(*trees, {{0, -4, 0}, {0.5, 4, 0.5}});
+        }
         for (double side : {-1, 1}) { // the edges of the forest
-            walls.add({{side * ForestSize / 2, 0, 0}, {40, 100, ForestSize}});
-            walls.add({{0, 0, side * ForestSize / 2}, {ForestSize, 100, 40}});
+            walls.add({{side * ForestSize / 2, 0, 0}, {40, 400, ForestSize}});
+            walls.add({{0, 0, side * ForestSize / 2}, {ForestSize, 400, 40}});
         }
 
         // They start near the player
@@ -204,13 +297,13 @@ int main()
         while (flock.size() < NumSheep) {
             double   x = g.randomDouble(-100, 100);
             double   z = g.randomDouble(-100, 100);
-            Object3d sheep(sheepModel, {x, walls.groundBelow({x, 100, z}).value() + sheepModel.size().y / 2, z});
+            Object3d sheep(sheepModel, {x, groundHeight(x, z) + sheepModel.size().y / 2, z});
             sheep.turnLeft(g.randomDouble(0, 2 * numbers::pi));
             sheep.roughness = 1;
             flock.push_back(sheep);
         }
 
-        Cuboid            player{{0, walls.groundBelow({0, 100, 0}).value() + 0.9, 0}, {0.6, 1.8, 0.6}};
+        Cuboid            player{{0, groundHeight(0, 0) + 0.9, 0}, {0.6, 1.8, 0.6}};
         double            speedUp = 0;
         bool              standing = false;
         double            height = EyeHeight; // of the camera above the feet
@@ -263,9 +356,11 @@ int main()
             g.setCameraParams(camera);
 
             ground.draw(g);
-            for (ModelCopies& copies : forest) {
-                copies.draw(g);
+            for (ModelCopies* copies : {&oaks, &ashes, &pines, &bushes, &stones}) {
+                copies->draw(g);
             }
+            grass.update(player.center);
+            grass.draw(g);
             for (const Object3d& sheep : flock) {
                 sheep.draw(g);
             }
