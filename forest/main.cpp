@@ -239,8 +239,8 @@ Image clearSky(Graphics3d& g)
     constexpr int height = 128;
     Image picture(g, 2 * height, height, WHITE, true); // true, because the pixels change
     for (int y = 0; y < height; y++) {
-        double up = 1 - 2.0 * y / height; // 1 is straight up, and 0 is the horizon
-        Color  color = up > 0 ? between(Color{195, 220, 235}, Color{70, 130, 200}, sqrt(up)) : Color{150, 170, 165}; // like far hills, for what is behind the edge of the forest
+        double up = max(1 - 2.0 * y / height, 0.0); // 1 is straight up, and 0 is the horizon and everything below it
+        Color  color = between(Color{195, 220, 235}, Color{70, 130, 200}, sqrt(up));
         for (int x = 0; x < 2 * height; x++) {
             picture.setPixel(x, y, color);
         }
